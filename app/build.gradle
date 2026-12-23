@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'br.com.vibemusic'
+ compileSdk 35
+ defaultConfig { applicationId 'br.com.vibemusic'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0.0' }
+ signingConfigs {
+  release {
+   if (System.getenv('VIBE_KEYSTORE')) {
+    storeFile file(System.getenv('VIBE_KEYSTORE'))
+    storePassword System.getenv('VIBE_STORE_PASSWORD')
+    keyAlias System.getenv('VIBE_KEY_ALIAS')
+    keyPassword System.getenv('VIBE_KEY_PASSWORD')
+   }
+  }
+ }
+ buildTypes { release { if (System.getenv('VIBE_KEYSTORE')) signingConfig signingConfigs.release; minifyEnabled false } }
+}
