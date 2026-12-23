@@ -49,10 +49,14 @@ jobs:
           curl -fsSL https://github.com/Adonias864/VibeMusic/releases/download/v1.0.0/VibeMusic.apk -o Anterior.apk
           "$SIGNER" verify --print-certs Anterior.apk > anterior.txt
           "$SIGNER" verify --print-certs VibeMusic.apk > nova.txt
-          grep 'Signer #1 certificate SHA-256 digest:' anterior.txt > cert-anterior.txt
-          grep 'Signer #1 certificate SHA-256 digest:' nova.txt > cert-nova.txt
+          cat anterior.txt nova.txt
+          grep -iE 'certificate SHA-256 digest:' anterior.txt | sed -E 's/^.*digest:[[:space:]]*//' | sort > cert-anterior.txt
+          grep -iE 'certificate SHA-256 digest:' nova.txt | sed -E 's/^.*digest:[[:space:]]*//' | sort > cert-nova.txt
+          test -s cert-anterior.txt && test -s cert-nova.txt
           diff -u cert-anterior.txt cert-nova.txt
-          "$AAPT" dump badging VibeMusic.apk | grep -F "package: name='br.com.vibemusic' versionCode='2' versionName='1.0.1'"
+          "$AAPT" dump badging VibeMusic.apk > badging.txt
+          head -3 badging.txt
+          grep '^package:' badging.txt | grep -F "name='br.com.vibemusic'" | grep -F "versionCode='2'" | grep -F "versionName='1.0.1'"
       - uses: actions/upload-artifact@v4
         with:
           name: VibeMusic
