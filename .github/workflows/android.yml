@@ -56,7 +56,7 @@ jobs:
           diff -u cert-anterior.txt cert-nova.txt
           "$AAPT" dump badging VibeMusic.apk > badging.txt
           head -3 badging.txt
-          grep '^package:' badging.txt | grep -F "name='br.com.vibemusic'" | grep -F "versionCode='2'" | grep -F "versionName='1.0.1'"
+          grep '^package:' badging.txt | grep -F "name='br.com.vibemusic'" | grep -F "versionCode='3'" | grep -F "versionName='1.0.2'"
       - uses: actions/upload-artifact@v4
         with:
           name: VibeMusic
@@ -69,5 +69,5 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" VibeMusic.apk --clobber
           else
-            gh release create "v$VERSION" VibeMusic.apk --target "$GITHUB_SHA" --title "VibeMusic $VERSION" --notes 'Ícone roxo com onda branca; áudios do WhatsApp excluídos da biblioteca sem apagar arquivos.'
+            gh release create "v$VERSION" VibeMusic.apk --target "$GITHUB_SHA" --title "VibeMusic $VERSION" --notes 'Atualização nativa: download direto do APK, verificação de assinatura e confirmação de instalação pelo Android.'
           fi
