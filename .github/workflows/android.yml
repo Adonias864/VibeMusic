@@ -1,0 +1,62 @@
+name: VibeMusic Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android.yml']
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize project from source archive
+        run: |
+          if [ ! -f app/build.gradle ]; then
+            unzip -o VibeMusic-1.0.0-Fonte.zip -x '.github/*'
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add app docs README.md .gitignore build.gradle settings.gradle
+            git commit -m 'Initialize Android source and download page'
+            git push origin HEAD:main
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare signing
+        env:
+          VIBE_SIGNING_JSON: ${{ secrets.VIBE_SIGNING_JSON }}
+        run: |
+          python3 - <<'PY'
+          import os,json,base64
+          s=json.loads(os.environ['VIBE_SIGNING_JSON'])
+          path=os.path.join(os.environ['RUNNER_TEMP'],'vibe.jks')
+          open(path,'wb').write(base64.b64decode(s['key']))
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('VIBE_KEYSTORE='+path+'\nVIBE_STORE_PASSWORD='+s['password']+'\nVIBE_KEY_PASSWORD='+s['password']+'\nVIBE_KEY_ALIAS=vibe\n')
+          PY
+      - name: Build APK
+        run: |
+          gradle --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk VibeMusic.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VibeMusic
+          path: VibeMusic.apk
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c "import json;print(json.load(open('docs/update.json'))['versionName'])")
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" VibeMusic.apk --clobber
+          else
+            gh release create "v$VERSION" VibeMusic.apk --target main --title "VibeMusic $VERSION" --notes 'Player Android offline.'
+          fi
