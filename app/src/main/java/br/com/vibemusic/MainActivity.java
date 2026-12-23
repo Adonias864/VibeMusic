@@ -10,7 +10,32 @@ public class MainActivity extends Activity{
  String fetch(String url,int max)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(9000);c.setReadTimeout(9000);c.setInstanceFollowRedirects(false);try{if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode());return read(c.getInputStream(),max);}finally{c.disconnect();}}
  void checkUpdates(boolean manual){try{JSONObject m=new JSONObject(fetch(BASE+"docs/update.json",30000));int rev=m.optInt("uiVersion",1);boolean changed=false;if(rev>prefs.getInt("uiVersion",1)){String html=fetch(BASE+"docs/interface.html",2000000);if(!html.contains("VibeMusic")||!html.contains("refreshLibrary"))throw new IOException("Interface inválida");File tmp=new File(getFilesDir(),"ui.tmp");try(FileOutputStream f=new FileOutputStream(tmp)){f.write(html.getBytes("UTF-8"));}if(!tmp.renameTo(ui))throw new IOException("Falha ao salvar");prefs.edit().putInt("uiVersion",rev).apply();changed=true;}int installed=1;try{installed=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}catch(Exception ignored){}boolean apk=m.optInt("versionCode",1)>installed;boolean updated=changed;runOnUiThread(()->{if(updated)showUi();if(apk)new AlertDialog.Builder(this).setTitle("Nova versão do VibeMusic").setMessage("Uma atualização está disponível. Baixe o APK oficial e instale sobre a versão atual.").setPositiveButton("Baixar",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(RELEASE+"/latest")))).setNegativeButton("Depois",null).show();else if(manual)android.widget.Toast.makeText(this,updated?"Interface atualizada":"Você está atualizado!",android.widget.Toast.LENGTH_SHORT).show();});}catch(Exception e){if(manual)runOnUiThread(()->android.widget.Toast.makeText(this,"Não foi possível verificar agora. O player continua offline.",android.widget.Toast.LENGTH_LONG).show());}}
  class Bridge{
- @JavascriptInterface public String library(){JSONArray a=new JSONArray();Uri u=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;String[] cols={"_id","title","artist","album","duration","_display_name","_data"};try(Cursor c=getContentResolver().query(u,cols,"is_music != 0 AND duration > 0",null,"title COLLATE NOCASE ASC")){if(c!=null)while(c.moveToNext()){JSONObject o=new JSONObject();o.put("id",c.getLong(0));o.put("title",c.getString(1));o.put("artist",c.getString(2));o.put("album",c.getString(3));o.put("duration",c.getLong(4));o.put("file",c.getString(5));String path=c.getString(6);o.put("folder",path==null?"":new java.io.File(path).getParentFile().getName());o.put("uri",ContentUris.withAppendedId(u,c.getLong(0)).toString());a.put(o);}}catch(Exception e){try(Cursor c=getContentResolver().query(u,new String[]{"_id","title","artist","album","duration"},"is_music != 0",null,"title ASC")){if(c!=null)while(c.moveToNext()){JSONObject o=new JSONObject();o.put("id",c.getLong(0));o.put("title",c.getString(1));o.put("artist",c.getString(2));o.put("album",c.getString(3));o.put("duration",c.getLong(4));o.put("uri",ContentUris.withAppendedId(u,c.getLong(0)).toString());a.put(o);}}catch(Exception ignored){}}return a.toString();}
+ @JavascriptInterface public String library(){
+  JSONArray rows=new JSONArray();
+  if(Build.VERSION.SDK_INT>=29){
+   if(!readLibrary(rows,android.provider.MediaStore.MediaColumns.RELATIVE_PATH)) {
+    rows=new JSONArray();readLibrary(rows,android.provider.MediaStore.MediaColumns.DATA);
+   }
+  }else readLibrary(rows,android.provider.MediaStore.MediaColumns.DATA);
+  return rows.toString();
+ }
+ boolean readLibrary(JSONArray rows,String pathColumn){
+  Uri u=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+  String[] cols={"_id","title","artist","album","duration","_display_name",pathColumn};
+  try(Cursor c=getContentResolver().query(u,cols,"is_music != 0 AND duration > 0",null,"title COLLATE NOCASE ASC")){
+   if(c==null)return true;
+   while(c.moveToNext()){
+    String file=c.getString(5),path=c.getString(6);
+    if(AudioFilter.isWhatsApp(path,file))continue;
+    JSONObject o=new JSONObject();
+    o.put("id",c.getLong(0));o.put("title",c.getString(1));o.put("artist",c.getString(2));o.put("album",c.getString(3));o.put("duration",c.getLong(4));o.put("file",file);
+    o.put("folder",AudioFilter.folder(path,pathColumn.equals(android.provider.MediaStore.MediaColumns.RELATIVE_PATH)));
+    o.put("uri",ContentUris.withAppendedId(u,c.getLong(0)).toString());rows.put(o);
+   }
+   return true;
+  }catch(Exception e){return false;}
+ }
+ @JavascriptInterface public String version(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "1.0.1";}}
  @JavascriptInterface public void play(String q,int i){runOnUiThread(()->{try{JSONArray arr=new JSONArray(q);if(i<0||i>=arr.length())return;for(int n=0;n<arr.length();n++)if(!arr.getJSONObject(n).optString("uri").matches("content://media/external/audio/media/[0-9]+"))return;Intent intent=new Intent(MainActivity.this,PlayerService.class).setAction("play").putExtra("queue",q).putExtra("index",i);startForegroundService(intent);}catch(Exception ignored){}});}
  @JavascriptInterface public String state(){PlayerService p=PlayerService.current;return p==null?"{}":p.state().toString();}
  @JavascriptInterface public void command(String cmd,int val){runOnUiThread(()->{PlayerService p=PlayerService.current;if(p==null)return;switch(cmd){case "toggle":if(p.playing())p.pause();else p.resume();break;case "next":p.next(1);break;case "prev":p.next(-1);break;case "seek":p.seek(val);break;case "shuffle":p.shuffle=!p.shuffle;break;case "repeat":p.repeat=!p.repeat;break;case "timer":p.stopAt=val<=0?0:System.currentTimeMillis()+val*60000L;break;case "eq":p.equalize(val);break;}});}

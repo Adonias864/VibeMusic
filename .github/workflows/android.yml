@@ -20,6 +20,11 @@ jobs:
           gradle-version: '8.9'
       - name: Validate SDK
         run: test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+      - name: Teste do filtro da biblioteca
+        run: |
+          mkdir -p /tmp/vibe-tests
+          javac -d /tmp/vibe-tests app/src/main/java/br/com/vibemusic/AudioFilter.java tests/AudioFilterTest.java
+          java -cp /tmp/vibe-tests br.com.vibemusic.AudioFilterTest
       - name: Prepare signing
         env:
           VIBE_SIGNING_JSON: ${{ secrets.VIBE_SIGNING_JSON }}
@@ -37,6 +42,17 @@ jobs:
         run: |
           gradle --no-daemon :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk VibeMusic.apk
+      - name: Verificar assinatura e identificador
+        run: |
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          curl -fsSL https://github.com/Adonias864/VibeMusic/releases/download/v1.0.0/VibeMusic.apk -o Anterior.apk
+          "$SIGNER" verify --print-certs Anterior.apk > anterior.txt
+          "$SIGNER" verify --print-certs VibeMusic.apk > nova.txt
+          grep 'Signer #1 certificate SHA-256 digest:' anterior.txt > cert-anterior.txt
+          grep 'Signer #1 certificate SHA-256 digest:' nova.txt > cert-nova.txt
+          diff -u cert-anterior.txt cert-nova.txt
+          "$AAPT" dump badging VibeMusic.apk | grep -F "package: name='br.com.vibemusic' versionCode='2' versionName='1.0.1'"
       - uses: actions/upload-artifact@v4
         with:
           name: VibeMusic
@@ -45,9 +61,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(python3 -c "import json;print(json.load(open('docs/update.json'))['versionName'])")
+          VERSION=$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" app/build.gradle)
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" VibeMusic.apk --clobber
           else
-            gh release create "v$VERSION" VibeMusic.apk --target main --title "VibeMusic $VERSION" --notes 'Player Android offline.'
+            gh release create "v$VERSION" VibeMusic.apk --target "$GITHUB_SHA" --title "VibeMusic $VERSION" --notes 'Ícone roxo com onda branca; áudios do WhatsApp excluídos da biblioteca sem apagar arquivos.'
           fi
